@@ -1608,12 +1608,12 @@ function formReceita(x={}){
    F("numero","Nº do boleto",novo?proximoNumero("boleto"):(x.numero||""),{hint:novo?"Gerado na sequência. Apague se não for boleto.":""})+
    (x.contratoId?"":SEL("categoria","Categoria",CATS_REC.map(c=>[c,c]),x.categoria||"Outras receitas"))+
    FORMA_SEL("forma","Forma de recebimento",x.forma||(novo?"Boleto":""),"receber")+CONTA_SEL("contaId","Banco",x.contaId,{full:true})+
-   (x.status==="pago"?F("pagoEm","Pago em",x.pagoEm,{type:"date"}):""),
+   (x.status==="pago"?F("pagoEm","Pago em",x.pagoEm,{type:"date"})+F("valorPago","Valor pago (R$)",brlIn(x.valorPago??x.valor),{attrs:'inputmode="decimal"',hint:"O que de fato saiu ou entrou no banco. É este valor que conta no saldo e nos resultados."}):""),
    {registro:x,danger:novo?null:{label:"Excluir",fn:async()=>{dlg.close();if(await confirmBox(`Excluir a parcela <b>${esc(x.descricao)}</b> (${brl(x.valor)})?`))await act(()=>docRef("receber",x).delete(),"Parcela excluída")}},
     onSubmit:async fd=>{
       const o={clienteId:String(fd.get("clienteId")||""),...(fd.has("empresaId")?{empresaId:String(fd.get("empresaId"))}:{}),descricao:String(fd.get("descricao")||"").trim(),valor:parseBRL(fd.get("valor")),vencimento:String(fd.get("vencimento")||""),numero:String(fd.get("numero")||"").trim(),forma:String(fd.get("forma")||""),contaId:String(fd.get("contaId")||"")};
       if(fd.has("categoria"))o.categoria=String(fd.get("categoria"));
-      if(fd.has("pagoEm"))o.pagoEm=String(fd.get("pagoEm"));
+      if(fd.has("pagoEm"))o.pagoEm=String(fd.get("pagoEm"));if(fd.has("valorPago")){const vp=parseBRL(fd.get("valorPago"));need(!isNaN(vp)&&vp>0,"Informe o valor pago.");o.valorPago=vp}
       need(o.descricao,"Informe a descrição.");need(!isNaN(o.valor)&&o.valor>0,"Informe o valor.");need(o.vencimento,"Informe o vencimento.");
       if(o.numero&&S.receber.some(r=>r.numero===o.numero&&r.id!==x.id))throw new Error(`O boleto ${o.numero} já existe.`);
       await write(async()=>{if(novo){if(o.numero&&o.numero===proxPadrao)o.numero=(await reservar("boleto",1))[0];
@@ -1637,7 +1637,7 @@ function formDespesa(x={}){
    FORMA_SEL("forma","Forma de pagamento",x.forma,"pagar")+(ADMIN()?CONTA_SEL("contaId","Pagar pelo banco",x.contaId):"")+F("pix","Chave PIX",x.pix||"",{full:true,attrs:'placeholder="CPF, CNPJ, celular, e-mail ou chave aleatória"'})+
    EVT_SEL("contratoId","Evento (custo direto)",x.contratoId,{full:true})+
    (novo?F("repetir","Repetir por quantos meses",1,{type:"number",attrs:'min="1" max="24"',hint:"Para contas fixas (aluguel, contador…)"}):"")+
-   (x.status==="pago"?F("pagoEm","Pago em",x.pagoEm,{type:"date"}):""),
+   (x.status==="pago"?F("pagoEm","Pago em",x.pagoEm,{type:"date"})+F("valorPago","Valor pago (R$)",brlIn(x.valorPago??x.valor),{attrs:'inputmode="decimal"',hint:"O que de fato saiu ou entrou no banco. É este valor que conta no saldo e nos resultados."}):""),
    {registro:x,danger:novo?null:{label:"Excluir",fn:async()=>{dlg.close();if(await confirmBox(`Excluir <b>${esc(x.fornecedor)}</b> (${brl(x.valor)})?`))await act(()=>db.collection("pagar").doc(x.id).delete(),"Conta excluída")}},
     onOpen:f=>{const fi=$n(f,"fornecedor");if(!fi)return;
       if(novo){const box=document.createElement("div");box.className="fld full banner";box.hidden=true;box.style.margin="0";$n(f,"valor").closest(".fld").after(box);
@@ -1647,7 +1647,7 @@ function formDespesa(x={}){
         ["input","change"].forEach(ev=>{$n(f,"valor").addEventListener(ev,chk);$n(f,"vencimento").addEventListener(ev,chk);fi.addEventListener(ev,chk)})}fi.addEventListener("change",()=>{const fo=S.fornecedores.find(k=>normF(k.nome)===normF(fi.value));if(fo&&fo.categoria&&novo){const c=$n(f,"categoria");if(c)c.value=fo.categoria}const px=$n(f,"pix");if(fo&&fo.pix&&px&&!px.value)px.value=fo.pix})},
     onSubmit:async fd=>{
       const o={fornecedor:String(fd.get("fornecedor")||"").trim(),empresaId:String(fd.get("empresaId")||empPadrao()),descricao:String(fd.get("descricao")||"").trim(),categoria:String(fd.get("categoria")),valor:parseBRL(fd.get("valor")),vencimento:String(fd.get("vencimento")||""),forma:String(fd.get("forma")||""),contaId:fd.has("contaId")?String(fd.get("contaId")||""):(x.contaId||""),prioridade:Number(fd.get("prioridade"))||0,contratoId:String(fd.get("contratoId")||""),pix:pixNorm(fd.get("pix"))};
-      if(fd.has("pagoEm"))o.pagoEm=String(fd.get("pagoEm"));
+      if(fd.has("pagoEm"))o.pagoEm=String(fd.get("pagoEm"));if(fd.has("valorPago")){const vp=parseBRL(fd.get("valorPago"));need(!isNaN(vp)&&vp>0,"Informe o valor pago.");o.valorPago=vp}
       if(o.prioridade===9){o.status="cancelado";o.spam=true}else if(!novo&&x.spam){o.status="aberto";o.spam=false}
       need(o.fornecedor,"Informe o fornecedor.");need(o.prioridade,"Escolha a prioridade (1, 2, 3 ou Spam).");need(!isNaN(o.valor)&&o.valor>0,"Informe o valor.");need(o.vencimento,"Informe o vencimento.");
       const rep=Math.min(24,Math.max(1,Number(fd.get("repetir"))||1));
