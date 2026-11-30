@@ -1987,6 +1987,14 @@ function formTransf(t={},tx){
     onSubmit:async fd=>{
       const o={de:String(fd.get("de")||""),para:String(fd.get("para")||""),valor:parseBRL(fd.get("valor")),data:String(fd.get("data")||""),descricao:String(fd.get("descricao")||"").trim()};
       need(o.de&&o.para,"Escolha as duas contas.");need(o.de!==o.para,"As contas precisam ser diferentes.");need(!isNaN(o.valor)&&o.valor>0,"Informe o valor.");need(o.data,"Informe a data.");
+      if(novo&&tx){ // a mesma transferência já foi registrada pelo extrato do outro banco? liga em vez de duplicar
+        const lado=tx.v<0?"extratoDe":"extratoPara",conta=tx.v<0?"de":"para",cid=txConta(tx);
+        const gem=S.transf.find(x=>!x[lado]&&Math.abs((x.valor||0)-o.valor)<=1&&Math.abs(dayN(x.data||o.data)-dayN(o.data))<=3&&(tx.v<0?x.para===o.para:x.de===o.de));
+        if(gem&&await confirmBox(`Já existe uma transferência de ${brl(gem.valor)} em ${fmtD(gem.data)} (${esc((S.contas.find(c=>c.id===gem.de)||{}).nome||"?")} → ${esc((S.contas.find(c=>c.id===gem.para)||{}).nome||"?")}), registrada pelo extrato do outro banco. Ligar este lançamento a ela, em vez de criar outra e duplicar o saldo?`,"Ligar à existente")){
+          await write(async()=>{await db.collection("transf").doc(gem.id).set({...strip(gem),[conta]:cid,[lado]:tx.uid,...stamp()});await setTx(tx,txMark("lancado",{col:"transf",id:gem.id}))});
+          toast("Transferência ligada aos dois extratos");return;
+        }
+      }
       await write(async()=>{if(novo){const ref=db.collection("transf").doc();const extra={};
           if(tx){if(tx.v<0)extra.extratoDe=tx.uid;else extra.extratoPara=tx.uid}
           await ref.set({...o,...extra,criadoEm:new Date().toISOString(),criadoPor:S.me||null});
