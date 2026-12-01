@@ -293,7 +293,7 @@ A conciliação confere o extrato do banco com o que está lançado e dá baixa 
 | Aba | O que mostra |
 | --- | --- |
 | Por evento | Receita do contrato menos os custos ligados ao evento e a margem |
-| DRE mensal | Entradas e saídas do ano por categoria, mês a mês (Realizado ou Realizado + previsto) |
+| DRE mensal | Entradas e saídas do ano por categoria, mês a mês (Realizado ou Realizado + previsto). Mostra o **Resultado operacional** e, abaixo, **Empréstimos, antecipações e consórcios**. O botão **Revisar categorias** lista o que ficou em “Outros” com a categoria sugerida, para corrigir tudo de uma vez |
 | Comissões | Comissão de cada vendedor no mês, com base em contratos assinados ou valores recebidos |
 
 Para o resultado por evento ficar certo, ligue as despesas ao evento no campo **Evento** de cada conta a pagar ou no Equipe em lote.
