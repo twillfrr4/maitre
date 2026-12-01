@@ -154,6 +154,7 @@ tr.is-warn td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .empty{padding:36px 20px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px}
 .empty strong{color:var(--ink);font-family:var(--f-display);font-weight:600;font-size:16px}
 .banner{border:1px solid var(--warn);background:var(--warn-soft);color:var(--ink);border-radius:var(--r);padding:10px 14px;margin-bottom:16px}
+.banner.info{border-color:var(--line);background:var(--sunk);font-size:13.5px;line-height:1.5}
 
 /* chart */
 .chart svg{display:block;width:100%;height:auto}
@@ -2709,8 +2710,12 @@ function linhaDRE(x,col){ // em qual linha do DRE o lançamento entra
 function dadosDRE(ano,modo){
   const M={},I={};Object.defineProperty(M,"__I",{value:I,enumerable:false});
   const add=(k,mes,v,col,x)=>{(M[k]=M[k]||Array(12).fill(0))[mes]+=v;if(x)((I[k]=I[k]||Array.from({length:12},()=>[]))[mes]).push({col,x,v})};
+  const dataEv=x=>{const c=x.contratoId&&byId(S.contratos,x.contratoId);return c&&c.dataEvento&&c.status!=="cancelado"?c.dataEvento:""};
   const usa=(x)=>{
     if(x.status==="cancelado")return null;
+    if(modo==="competencia"){ // por evento: receita e custo no mês do evento, pagos ou não; o resto pela data de pagamento (ou vencimento)
+      const de=dataEv(x),d=de||(x.status==="pago"?(x.pagoEm||x.vencimento):x.vencimento)||"";
+      return d.slice(0,4)===String(ano)?{m:Number(d.slice(5,7))-1,v:(x.status==="pago"?(x.valorPago??x.valor):x.valor)||0}:null}
     if(x.status==="pago"){const d=x.pagoEm||x.vencimento||"";return d.slice(0,4)===String(ano)?{m:Number(d.slice(5,7))-1,v:(x.valorPago??x.valor)||0}:null}
     if(modo!=="previsto")return null;
     const d=x.vencimento||"";return d.slice(0,4)===String(ano)?{m:Number(d.slice(5,7))-1,v:x.valor||0}:null;
@@ -2739,7 +2744,7 @@ function formDREdet(k,m){
   const tot=L.reduce((t,i)=>t+i.v,0);
   const per=m>=0?`${MES[m]}/${ano}`:String(ano);
   openDlg(`${esc(nomeLinhaDRE(k))} · ${per}`,
-   `<p class="fld full" style="margin:0"><b class="num">${brl(tot)}</b> em ${L.length} lançamento(s)${UI.dm==="previsto"?" · inclui o que está em aberto, pela data de vencimento":""}.</p>
+   `<p class="fld full" style="margin:0"><b class="num">${brl(tot)}</b> em ${L.length} lançamento(s)${UI.dm==="previsto"?" · inclui o que está em aberto, pela data de vencimento":UI.dm==="competencia"?" · pela data do evento, pagos ou não":""}.</p>
     <div class="fld full"><div class="tbl-wrap" style="max-height:60vh;overflow:auto"><table><thead><tr><th>Data</th><th>Lançamento</th><th>Situação</th><th class="r">Valor</th><th class="r">%</th><th></th></tr></thead><tbody>
     ${L.map(({col,x,v})=>{const d=x.status==="pago"?(x.pagoEm||x.vencimento):x.vencimento;const nome=col==="pagar"?(payee(x.fornecedor)||x.descricao):(x.descricao||clienteNome(x.clienteId));const sub=col==="pagar"?(normF(x.descricao)!==normF(x.fornecedor)&&normF(payee(x.descricao))!==normF(nome)?x.descricao:""):clienteNome(x.clienteId);
       return `<tr><td class="num">${fmtD(d)}</td><td><div class="t">${esc(nome||"")}</div><div class="s">${esc(sub||"")}${x.contratoId?" · "+esc((byId(S.contratos,x.contratoId)||{}).evento||""):""}</div></td>
@@ -2782,9 +2787,17 @@ function mesRefDRE(D,cols){
   const hj=new Date();if(m===hj.getMonth()&&hj.getDate()<=10&&com.includes(m-1))m=m-1; // começo do mês: mostra o mês que acabou de fechar
   return m;
 }
+function explicaDRE(D,m,ano){
+  const fim=`${ano}-${pad(m+1)}-31`,ini=`${ano}-${pad(m+1)}-01`;
+  if(UI.dm==="competencia"){
+    const aberto=S.receber.filter(x=>x.status!=="pago"&&x.status!=="cancelado"&&x.contratoId&&((byId(S.contratos,x.contratoId)||{}).dataEvento||"").slice(0,7)===`${ano}-${pad(m+1)}`).reduce((t,x)=>t+(x.valor||0),0);
+    return `<div class="banner info"><b>Como ler:</b> cada evento entra no mês em que acontece, com toda a receita do contrato e todos os custos ligados a ele, pagos ou não. Despesas sem evento (aluguel, tarifas, folha…) entram pela data de pagamento. <b>É a visão que responde “o mês deu lucro?”.</b>${aberto?` Dos eventos de ${MES[m]}, ${brl(aberto)} ainda não foi recebido.`:""} Custos de eventos que ainda não foram lançados não aparecem: lance-os ligados ao evento para o número ficar completo.</div>`}
+  const futuro=S.receber.filter(x=>x.status==="pago"&&(x.pagoEm||"")>=ini&&(x.pagoEm||"")<=fim&&x.contratoId).filter(x=>{const c=byId(S.contratos,x.contratoId);return c&&(c.dataEvento||"")>fim}).reduce((t,x)=>t+((x.valorPago??x.valor)||0),0);
+  return `<div class="banner info"><b>Como ler:</b> ${UI.dm==="previsto"?"é o caixa do mês somado ao que está em aberto (a receber e a pagar), pela data de vencimento.":"é o caixa: o que de fato entrou e saiu do banco no mês, não importa a data do evento."}${futuro?` <b>Atenção: ${brl(futuro)} (${D.recL[m]?pct(futuro/D.recL[m]):"–"} da receita de ${MES[m]}) são de eventos que ainda vão acontecer.</b> Os custos deles saem nos próximos meses, então ${MES[m]} parece mais lucrativo do que é, e os meses dos eventos vão parecer piores.`:""} Para saber se o mês deu lucro, use <a href="#" data-a="dm" data-v="competencia">Por data do evento</a>.</div>`;
+}
 function kpisDRE(D,cols,ano){
   const m=mesRefDRE(D,cols),a=m-1>=0&&cols.includes(m-1)?m-1:null;
-  const P=UI.dm==="previsto"?null:calcDRE(ano,"previsto");
+  const P=UI.dm==="previsto"||UI.dm==="competencia"?null:calcDRE(ano,"previsto");
   const var_=(v,ant,inv)=>{if(a==null||!(D.recL[a]||D.cus[a]||D.des[a]))return "";const d=v-ant;if(!d)return ` · igual a ${MES[a]}`;const bom=inv?d<0:d>0;
     return ` · <span style="color:${bom?"var(--good)":"var(--bad)"}">${d>0?"▲":"▼"} ${brl(Math.abs(d))}</span> vs ${MES[a]}`};
   const mg=(n,d)=>d?pct(n/d):"–";
@@ -2792,20 +2805,23 @@ function kpisDRE(D,cols,ano){
   const k=(lbl,val,det,cls="")=>`<div class="kpi ${cls}"><span class="lbl">${lbl}</span><span class="val">${brl(val)}</span><span class="det">${det}</span></div>`;
   const chips=cols.filter(i=>D.recL[i]||D.cus[i]||D.des[i]||D.imp[i]).map(i=>`<button class="chip" data-a="dre-mes" data-v="${i}" aria-pressed="${i===m}">${MES[i]}</button>`).join("");
   return `<div class="toolbar" style="margin-top:4px"><div class="chips"><span class="s muted" style="align-self:center">Indicadores de</span>${chips}</div></div>
+  ${explicaDRE(D,m,ano)}
   <div class="kpis">
    ${k("Receita líquida",D.recL[m],`${MES[m]}/${ano}${var_(D.recL[m],a!=null?D.recL[a]:0)}`)}
    ${k("Custos dos eventos",D.cus[m],`${mg(D.cus[m],D.recL[m])} da receita${var_(D.cus[m],a!=null?D.cus[a]:0,true)}`)}
    ${k("Lucro bruto",D.lb[m],`margem bruta ${mg(D.lb[m],D.recL[m])}`,D.lb[m]<0?"bad":"")}
    ${k("Despesas operacionais",saiOp(m),`com impostos · ${mg(saiOp(m),D.recL[m])} da receita${var_(saiOp(m),a!=null?saiOp(a):0,true)}`)}
    ${k("Resultado operacional",D.res[m],`margem ${mg(D.res[m],D.recL[m])}${var_(D.res[m],a!=null?D.res[a]:0)}${P?` · com o que está em aberto: ${brl(P.res[m])}`:""}`,D.res[m]<0?"bad":"good")}
-   ${D.finK.length?k("Após empréstimos e consórcios",D.resF[m],`empréstimos, antecipações e consórcios: ${brl(D.fin[m])}`,D.resF[m]<0?"bad":""):""}
+   ${(!UI.dm||UI.dm==="realizado")?k("Sobrou no caixa do mês",D.resF[m],`entrou − saiu, já descontados empréstimos e consórcios`,D.resF[m]<0?"bad":"good")
+     :D.finK.length?k("Após empréstimos e consórcios",D.resF[m],`empréstimos, antecipações e consórcios: ${brl(D.fin[m])}`,D.resF[m]<0?"bad":""):""}
+   ${(!UI.dm||UI.dm==="realizado")&&S.contas.length?k("Saldo nos bancos hoje",S.contas.reduce((t,c)=>t+saldoConta(c),0),`${S.contas.length} conta(s) · ${S.contas.map(c=>esc(c.nome)).join(", ")}`):""}
   </div>`;
 }
 function vDRE(){
   const ano=UI.dy||new Date().getFullYear();const D=calcDRE(ano,UI.dm);
   const {M,z,recK,cusK,desK,finK,recB,dev,recL,cus,lb,des,imp,res,fin,resF}=D;
   const mesAtual=new Date().getFullYear()===ano?new Date().getMonth():11;
-  const ate=UI.dm==="previsto"?11:mesAtual;
+  const ate=UI.dm==="previsto"||UI.dm==="competencia"?11:mesAtual;
   const cols=Array.from({length:ate+1},(_,i)=>i);
   const tot=a=>cols.reduce((s,i)=>s+a[i],0);
   const cel=(v,cls="")=>`<td class="r num ${cls}${v<0?" neg":""}">${v?brl(v).replace("R$ ",""):"–"}</td>`;
@@ -2832,9 +2848,9 @@ function vDRE(){
    ${finK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true,sinal:-1,k})).join("")}
    ${linha("Resultado após empréstimos e consórcios",resF,{cls:"sub"})}`:""}
   </tbody></table></div>`;
-  return `<div class="head"><div><h1>Resultados</h1><p class="sub">DRE ${ano} · ${UI.dm==="previsto"?"realizado + previsto (em aberto pela data de vencimento)":"realizado (o que de fato entrou e saiu)"}</p></div><div class="actions">${W()?`<button class="btn" data-a="reclass">Revisar categorias${(()=>{const n=itensReclass().filter(i=>i.sug!==i.atual).length;return n?` (${n})`:""})()}</button>`:""}<button class="btn" data-a="dre-csv">Exportar planilha</button></div></div>
+  return `<div class="head"><div><h1>Resultados</h1><p class="sub">DRE ${ano} · ${UI.dm==="previsto"?"realizado + previsto (em aberto pela data de vencimento)":UI.dm==="competencia"?"por data do evento (competência)":"realizado (o que de fato entrou e saiu)"}</p></div><div class="actions">${W()?`<button class="btn" data-a="reclass">Revisar categorias${(()=>{const n=itensReclass().filter(i=>i.sug!==i.atual).length;return n?` (${n})`:""})()}</button>`:""}<button class="btn" data-a="dre-csv">Exportar planilha</button></div></div>
   ${tabsRes("dre")}
-  <div class="toolbar"><div class="chips"><button class="chip" data-a="dm" data-v="realizado" aria-pressed="${UI.dm!=="previsto"}">Realizado</button><button class="chip" data-a="dm" data-v="previsto" aria-pressed="${UI.dm==="previsto"}">Realizado + previsto</button></div>
+  <div class="toolbar"><div class="chips"><button class="chip" data-a="dm" data-v="realizado" aria-pressed="${!UI.dm||UI.dm==="realizado"}">Realizado</button><button class="chip" data-a="dm" data-v="previsto" aria-pressed="${UI.dm==="previsto"}">Realizado + previsto</button><button class="chip" data-a="dm" data-v="competencia" aria-pressed="${UI.dm==="competencia"}">Por data do evento</button></div>
    <select class="search" style="width:auto" id="dy" aria-label="Ano">${anos.map(a=>`<option value="${a}" ${a===ano?"selected":""}>${a}</option>`).join("")}</select></div>
   ${vazio?`<section class="panel"><div class="empty"><strong>Nada lançado em ${ano}</strong>O DRE se monta sozinho com os recebimentos e pagamentos registrados.</div></section>`:`${kpisDRE(D,cols,ano)}${graficosDRE(D,cols,mesRefDRE(D,cols),ano)}<section class="panel">${body}</section>`}
   <p class="muted s" style="font-size:12px;margin:10px 2px">Custos dos eventos = despesas ligadas a um evento e as categorias Alimentos, Bebidas e Equipe/freelancers. Transferências entre contas não entram. Lançamentos sem banco também contam aqui. Empréstimos, antecipações e consórcios ficam abaixo do resultado operacional: o que importa da operação é o resultado antes deles (os juros e tarifas contam como despesa).</p>`;
@@ -2883,7 +2899,7 @@ async function exportDRE(){
   for(const k of D.desK)rows.push(["  "+k.slice(4),...v(neg(M[k]))]);
   rows.push(["  (−) Impostos",...v(neg(D.imp))],["Resultado operacional",...v(D.res)],["  Margem operacional",...p(D.res,D.recL)]);
   if(D.finK.length){rows.push(["EMPRÉSTIMOS, ANTECIPAÇÕES E CONSÓRCIOS"]);for(const k of D.finK)rows.push(["  "+k.slice(4),...v(neg(M[k]))]);rows.push(["Resultado após empréstimos e consórcios",...v(D.resF)])}
-  rows.push([],[UI.dm==="previsto"?"Realizado + previsto: inclui o que está em aberto, pela data de vencimento.":"Realizado: só o que de fato entrou e saiu (regime de caixa)."]);
+  rows.push([],[UI.dm==="previsto"?"Realizado + previsto: inclui o que está em aberto, pela data de vencimento.":UI.dm==="competencia"?"Por data do evento (competência): receita e custos de cada evento no mês em que ele acontece, pagos ou não; despesas sem evento pela data de pagamento.":"Realizado: só o que de fato entrou e saiu (regime de caixa)."]);
   const csv="\ufeff"+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(";")).join("\r\n");
   if(!dlCap){toast("Exportação indisponível nesta visualização");return}
   try{await dlCap.save({filename:`dre-${ano}-${UI.dm||"realizado"}.csv`,data:new Blob([csv],{type:"text/csv"})})}catch(e){if(e&&e.code!=="declined")toast("Não foi possível exportar")}
