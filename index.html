@@ -1748,10 +1748,19 @@ function encargos(x){
 }
 const pctTxt=n=>String(n).replace(".",",")+"%";
 function foneWhats(t){let d=String(t||"").replace(/\D/g,"");if(!d)return "";if(d.length>=12&&d.startsWith("55"))return d;if(d.startsWith("0"))d=d.replace(/^0+/,"");return (d.length===10||d.length===11)?"55"+d:""}
-function textoLembrete(x){
+function textoLembreteVarias(L,comEnc){
+  const c=byId(S.clientes,L[0].clienteId)||{};const nome=(c.nome||"").split(" ")[0];
+  let tot=0,totA=0,en0=null;
+  const linhas=L.map(x=>{const en=comEnc?encargos(x):null;if(en)en0=en;tot+=x.valor||0;totA+=en?en.total:(x.valor||0);
+    const ct=x.contratoId&&byId(S.contratos,x.contratoId);
+    return `• ${x.numero?`Boleto nº ${x.numero} · `:""}${x.descricao||"Parcela"}${ct&&ct.dataEvento&&!(x.descricao||"").includes(fmtD(ct.dataEvento))?` (evento ${fmtD(ct.dataEvento)})`:""}\n   venceu em ${fmtD(x.vencimento)} · ${brl(x.valor)}${en?` · atualizado: ${brl(en.total)}`:""}`}).join("\n");
+  const total=comEnc&&en0?`Total: ${brl(tot)}. Com multa de ${pctTxt(en0.mp)} e juros de ${pctTxt(en0.jm)} ao mês, o valor atualizado até hoje é de ${brl(totA)}.`:`Total: ${brl(tot)}.`;
+  return `Olá${nome?", "+nome:""}! Tudo bem? Aqui é da Bosco Gastronomia e Eventos.\n\nPassando para lembrar que as parcelas abaixo já venceram e ainda não identificamos o pagamento:\n\n${linhas}\n\n${total}\n\nSe alguma já foi paga, pode nos enviar o comprovante por aqui? Se preferir, combinamos uma nova data.\n\nObrigado!`;
+}
+function textoLembrete(x,comEnc=true){
   const c=byId(S.clientes,x.clienteId)||{};const nome=(c.nome||"").split(" ")[0];const st=status(x);
   const ref=x.descricao?`, referente a ${x.descricao}`:"";const bol=x.numero?`o boleto nº ${x.numero}`:"a parcela";
-  const en=encargos(x);
+  const en=comEnc?encargos(x):null;
   const corpo=st==="vencido"?`${bol}${ref}, no valor de ${brl(x.valor)}, venceu em ${fmtD(x.vencimento)} e ainda não identificamos o pagamento.${en?` Com multa de ${pctTxt(en.mp)} e juros de ${pctTxt(en.jm)} ao mês, o valor atualizado até hoje (${en.dias} dia(s) de atraso) é de ${brl(en.total)}.`:""} Se já pagou, pode nos enviar o comprovante por aqui?`
     :st==="hoje"?`${bol}${ref}, no valor de ${brl(x.valor)}, vence hoje (${fmtD(x.vencimento)}).`
     :`${bol}${ref}, no valor de ${brl(x.valor)}, vence em ${fmtD(x.vencimento)}.`;
@@ -1763,18 +1772,26 @@ async function marcarLembrete(x){
 }
 function formLembrete(x){
   const c=byId(S.clientes,x.clienteId)||{};const fone=foneWhats(c.telefone);
+  const venc=S.receber.filter(r=>r.clienteId&&r.clienteId===x.clienteId&&status(r)==="vencido").sort((a,b)=>a.vencimento.localeCompare(b.vencimento)||(a.numero||"").localeCompare(b.numero||""));
+  const varias=status(x)==="vencido"&&venc.length>1,temEnc=!!encargos(x)||venc.some(r=>encargos(r));
+  let incluidas=[x];
   openDlg(`Lembrete de cobrança · ${esc(c.nome||"cliente")}`,
-   `<div class="fld full"><label for="f_msg">Mensagem (pode editar)</label><textarea id="f_msg" name="msg" style="min-height:170px">${esc(textoLembrete(x))}</textarea></div>
+   `${varias||temEnc?`<div class="fld full" style="gap:6px">${varias?`<label class="chk"><input type="checkbox" id="lbTodas" checked> <span>Cobrar as <b>${venc.length} parcelas vencidas</b> deste cliente numa mensagem só (${brl(venc.reduce((t,r)=>t+(r.valor||0),0))})</span></label>`:""}
+      ${temEnc?`<label class="chk"><input type="checkbox" id="lbEnc" checked> <span>Incluir multa e juros (${pctTxt(Number(S.config.multaPct)||0)} + ${pctTxt(Number(S.config.jurosMesPct)||0)} ao mês)</span></label>`:""}</div>`:""}
+    <div class="fld full"><label for="f_msg">Mensagem (pode editar)</label><textarea id="f_msg" name="msg" style="min-height:220px">${esc(textoLembrete(x))}</textarea></div>
     <div class="fld full"><span class="lbl-like">WhatsApp do cliente</span>${c.telefone?`<span class="ro num">${esc(c.telefone)}</span>`:`<span class="err" style="display:block">Cliente sem telefone no cadastro.</span>`}</div>
     ${x.ultimoLembrete?`<p class="hist">Último lembrete em ${new Date(x.ultimoLembrete.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${x.lembretes>1?` · ${x.lembretes} enviados`:""}</p>`:""}`,
    {submit:"Copiar mensagem",extra:fone?`<a class="btn" id="abrirWa" target="_blank" rel="noopener" href="#">Abrir no WhatsApp</a>`:"",
-    onOpen:f=>{const ta=f.querySelector("#f_msg"),a=f.querySelector("#abrirWa");
-      const upd=()=>{if(a)a.href=`https://wa.me/${fone}?text=${encodeURIComponent(ta.value)}`};ta.addEventListener("input",upd);upd();
-      if(a)a.addEventListener("click",()=>{marcarLembrete(x);toast("Abrindo o WhatsApp. Se não abrir, use Copiar mensagem.")})},
+    onOpen:f=>{const ta=f.querySelector("#f_msg"),a=f.querySelector("#abrirWa"),cT=f.querySelector("#lbTodas"),cE=f.querySelector("#lbEnc");
+      const upd=()=>{if(a)a.href=`https://wa.me/${fone}?text=${encodeURIComponent(ta.value)}`};
+      const monta=()=>{const enc=!cE||cE.checked;incluidas=cT&&cT.checked?venc:[x];ta.value=incluidas.length>1?textoLembreteVarias(incluidas,enc):textoLembrete(x,enc);upd()};
+      if(cT)cT.addEventListener("change",monta);if(cE)cE.addEventListener("change",monta);
+      ta.addEventListener("input",upd);monta();
+      if(a)a.addEventListener("click",()=>{incluidas.forEach(marcarLembrete);toast("Abrindo o WhatsApp. Se não abrir, use Copiar mensagem.")})},
     onSubmit:async fd=>{const txt=String(fd.get("msg")||"");
       try{await navigator.clipboard.writeText(txt);toast("Mensagem copiada. Cole no WhatsApp do cliente.")}
-      catch(e){const ta=dlg.querySelector("#f_msg");ta.focus();ta.select();showErr("Selecionei o texto. Use Ctrl+C (ou Copiar no celular).");marcarLembrete(x);return false}
-      marcarLembrete(x)}});
+      catch(e){const ta=dlg.querySelector("#f_msg");ta.focus();ta.select();showErr("Selecionei o texto. Use Ctrl+C (ou Copiar no celular).");incluidas.forEach(marcarLembrete);return false}
+      incluidas.forEach(marcarLembrete)}});
 }
 
 /* dados para o banco */
