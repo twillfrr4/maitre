@@ -257,6 +257,18 @@ table.dre tr.sec td{font-size:11px;font-weight:600;letter-spacing:.07em;text-tra
 table.dre tr.sub td{font-weight:600;border-top:1px solid var(--line)}
 table.dre tr.res td{font-weight:700;background:var(--accent-soft);color:var(--ink)}
 table.dre tr.pctrow td{font-size:12px;color:var(--muted)}
+dialog.wide{max-width:min(1100px,96vw);width:min(1100px,96vw)}
+table.dre td[data-a]{cursor:pointer}table.dre td[data-a]:hover{background:var(--sunk);text-decoration:underline}
+.dre-lnk{color:inherit;text-decoration:none;font:inherit;text-align:left}.dre-lnk:hover{text-decoration:underline;color:var(--ink)}
+.dre-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin-bottom:16px}
+.dre-charts .legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted)}.dre-charts .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.dre-bar:hover rect{fill:var(--sunk)}
+.dre-cats{display:flex;flex-direction:column;gap:2px;padding:4px 0}
+.dre-cat{display:grid;grid-template-columns:minmax(120px,1.1fr) 1.4fr minmax(110px,auto);gap:10px;align-items:center;background:none;border:0;padding:6px 4px;border-radius:6px;cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.dre-cat:hover{background:var(--sunk)}
+.dc-n{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dc-b{height:10px;background:var(--sunk);border-radius:4px;overflow:hidden}.dc-b i{display:block;height:100%;background:var(--out);border-radius:0 4px 4px 0}
+.dc-v{font-size:13px;text-align:right;display:flex;flex-direction:column}.dc-v .s{font-size:11px;color:var(--muted)}
+@media (max-width:640px){.dre-cat{grid-template-columns:1fr auto}.dc-b{grid-column:1/-1;order:3}}
 table.dre .tot{background:var(--sunk);font-weight:600}
 table.dre td.neg{color:var(--bad)}
 .hist{grid-column:1/-1;margin:2px 0 0;font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
@@ -474,6 +486,7 @@ function addDays(iso,n){if(!iso)return "";const [y,m,d]=iso.split("-").map(Numbe
 function fmtD(iso){if(!iso)return "—";const [y,m,d]=iso.split("-");return d+"/"+m+"/"+y}
 const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const brl=c=>(c<0?"-":"")+"R$ "+(Math.abs(c||0)/100).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const brlK=c=>{const v=Math.abs(c||0)/100,sg=c<0?"−":"";return sg+(v>=1e6?(v/1e6).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mi":v>=1e3?(v/1e3).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":v.toLocaleString("pt-BR",{maximumFractionDigits:0}))};
 const brlIn=c=>((c||0)/100).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 function parseBRL(s){if(s==null)return NaN;s=String(s).replace(/R\$|\s/g,"");if(!s)return NaN;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");const v=Number(s);return isFinite(v)?Math.round(v*100):NaN}
 const byId=(arr,id)=>arr.find(x=>x.id===id);
@@ -1422,7 +1435,7 @@ function openDlg(title,fields,{submit="Salvar",onSubmit,extra="",danger=null,onO
   dlg.style.maxWidth="";dlg.style.width="";
   if(registro)resolveNames([registro.criadoPor,registro.atualizadoPor,registro.pagoPor].filter(Boolean));
   dlg.innerHTML=`<form id="dform" novalidate><div class="dlg-h"><h2>${title}</h2></div><div class="dlg-b">${fields}${historico(registro)}<div class="err" id="derr" hidden></div></div>
-  <div class="dlg-f">${danger?`<button type="button" class="btn danger" id="ddanger" style="margin-right:auto">${danger.label}</button>`:""}${extra}<button type="button" class="btn" id="dcancel">Cancelar</button>${submit?`<button type="submit" class="btn primary" id="dsubmit">${submit}</button>`:""}</div></form>`;
+  <div class="dlg-f">${danger?`<button type="button" class="btn danger" id="ddanger" style="margin-right:auto">${danger.label}</button>`:""}${extra}<button type="button" class="btn" id="dcancel">${submit?"Cancelar":"Fechar"}</button>${submit?`<button type="submit" class="btn primary" id="dsubmit">${submit}</button>`:""}</div></form>`;
   const f=dlg.querySelector("#dform");
   dlg.querySelector("#dcancel").onclick=()=>dlg.close();
   if(danger)dlg.querySelector("#ddanger").onclick=danger.fn;
@@ -2694,19 +2707,21 @@ function linhaDRE(x,col){ // em qual linha do DRE o lançamento entra
   return "des:"+(x.categoria||"Outros");
 }
 function dadosDRE(ano,modo){
-  const M={};const add=(k,mes,v)=>{(M[k]=M[k]||Array(12).fill(0))[mes]+=v};
+  const M={},I={};Object.defineProperty(M,"__I",{value:I,enumerable:false});
+  const add=(k,mes,v,col,x)=>{(M[k]=M[k]||Array(12).fill(0))[mes]+=v;if(x)((I[k]=I[k]||Array.from({length:12},()=>[]))[mes]).push({col,x,v})};
   const usa=(x)=>{
     if(x.status==="cancelado")return null;
     if(x.status==="pago"){const d=x.pagoEm||x.vencimento||"";return d.slice(0,4)===String(ano)?{m:Number(d.slice(5,7))-1,v:(x.valorPago??x.valor)||0}:null}
     if(modo!=="previsto")return null;
     const d=x.vencimento||"";return d.slice(0,4)===String(ano)?{m:Number(d.slice(5,7))-1,v:x.valor||0}:null;
   };
-  for(const x of S.receber){const u=usa(x);if(u)add(linhaDRE(x,"receber"),u.m,u.v)}
-  for(const x of S.pagar){const u=usa(x);if(u)add(linhaDRE(x,"pagar"),u.m,u.v)}
+  for(const x of S.receber){const u=usa(x);if(u)add(linhaDRE(x,"receber"),u.m,u.v,"receber",x)}
+  for(const x of S.pagar){const u=usa(x);if(u)add(linhaDRE(x,"pagar"),u.m,u.v,"pagar",x)}
   return M;
 }
-function vDRE(){
-  const ano=UI.dy||new Date().getFullYear();const M=dadosDRE(ano,UI.dm);
+// todas as linhas e totais do DRE (usado pela tela, pelos gráficos e pela planilha)
+function calcDRE(ano,modo){
+  const M=dadosDRE(ano,modo);
   const z=()=>Array(12).fill(0);const soma=(...arrs)=>arrs.reduce((a,b)=>a.map((v,i)=>v+(b?b[i]:0)),z());const neg=a=>a.map(v=>-v);
   const grupo=pre=>Object.keys(M).filter(k=>k.startsWith(pre)).sort();
   const recK=grupo("rec:"),cusK=grupo("cus:"),desK=grupo("des:"),finK=grupo("fin:");
@@ -2714,39 +2729,114 @@ function vDRE(){
   const cus=soma(...cusK.map(k=>M[k])),lb=soma(recL,neg(cus));
   const des=soma(...desK.map(k=>M[k])),imp=M.imp||z(),res=soma(lb,neg(des),neg(imp));
   const fin=soma(...finK.map(k=>M[k])),resF=soma(res,neg(fin));
+  return {M,z,recK,cusK,desK,finK,recB,dev,recL,cus,lb,des,imp,res,fin,resF};
+}
+const nomeLinhaDRE=k=>k==="dev"?"(−) Devoluções":k==="imp"?"(−) Impostos":k.slice(4);
+const largo=()=>{dlg.classList.add("wide");dlg.addEventListener("close",()=>dlg.classList.remove("wide"),{once:true})};
+function formDREdet(k,m){
+  const ano=UI.dy||new Date().getFullYear();const {M}=calcDRE(ano,UI.dm);const I=(M.__I[k]||[]);
+  const L=(m>=0?(I[m]||[]):I.flat()).slice().sort((a,b)=>b.v-a.v);
+  const tot=L.reduce((t,i)=>t+i.v,0);
+  const per=m>=0?`${MES[m]}/${ano}`:String(ano);
+  openDlg(`${esc(nomeLinhaDRE(k))} · ${per}`,
+   `<p class="fld full" style="margin:0"><b class="num">${brl(tot)}</b> em ${L.length} lançamento(s)${UI.dm==="previsto"?" · inclui o que está em aberto, pela data de vencimento":""}.</p>
+    <div class="fld full"><div class="tbl-wrap" style="max-height:60vh;overflow:auto"><table><thead><tr><th>Data</th><th>Lançamento</th><th>Situação</th><th class="r">Valor</th><th class="r">%</th><th></th></tr></thead><tbody>
+    ${L.map(({col,x,v})=>{const d=x.status==="pago"?(x.pagoEm||x.vencimento):x.vencimento;const nome=col==="pagar"?(payee(x.fornecedor)||x.descricao):(x.descricao||clienteNome(x.clienteId));const sub=col==="pagar"?(normF(x.descricao)!==normF(x.fornecedor)&&normF(payee(x.descricao))!==normF(nome)?x.descricao:""):clienteNome(x.clienteId);
+      return `<tr><td class="num">${fmtD(d)}</td><td><div class="t">${esc(nome||"")}</div><div class="s">${esc(sub||"")}${x.contratoId?" · "+esc((byId(S.contratos,x.contratoId)||{}).evento||""):""}</div></td>
+        <td>${x.status==="pago"?`<span class="pill p-pago">Pago</span>`:`<span class="pill p-aberto">Em aberto</span>`}</td><td class="r num">${brl(v)}</td><td class="r num s">${tot?pct(v/tot):"–"}</td>
+        <td class="r">${W()?`<button class="btn sm" data-a="${col==="pagar"?"edit-desp":"edit-rec"}" data-id="${x.id}">Abrir</button>`:""}</td></tr>`}).join("")||`<tr><td colspan="6" class="muted">Nenhum lançamento.</td></tr>`}
+    </tbody></table></div></div>`,
+   {submit:"",onOpen:largo,extra:k==="des:Outros"&&W()?`<button type="button" class="btn primary" data-a="reclass">Revisar categorias</button>`:""});
+}
+function graficosDRE(D,cols,m,ano){
+  const ativos=cols.filter(i=>D.recL[i]||D.cus[i]||D.des[i]||D.imp[i]);
+  const meses=ativos.length?cols.filter(i=>i>=ativos[0]):[];
+  // 1) mês a mês: receita líquida x saídas da operação (mesma escala)
+  const sai=i=>D.cus[i]+D.des[i]+D.imp[i];
+  const W1=560,H1=210,pl=8,pb=34,pt=10,max=Math.max(1,...meses.map(i=>Math.max(D.recL[i],sai(i))));
+  const gw=Math.min(96,(W1-pl*2)/Math.max(1,meses.length)),x0=pl+((W1-pl*2)-gw*meses.length)/2,bw=Math.min(28,gw/3.2),y=v=>pt+(H1-pt-pb)*(1-Math.max(0,v)/max);
+  const barra=(x,v,cor,tit)=>{const h=Math.max(0,(H1-pb)-y(v));return `<path d="M${x} ${H1-pb}V${H1-pb-h+Math.min(4,h)}q0 -4 4 -4h${bw-8}q4 0 4 4V${H1-pb}Z" fill="${cor}"><title>${tit}</title></path>`};
+  const g1=meses.map((i,j)=>{const cx=x0+gw*j+gw/2;return `<g class="dre-bar" data-a="dre-mes" data-v="${i}" style="cursor:pointer">
+     <rect x="${cx-gw/2}" y="0" width="${gw}" height="${H1}" fill="transparent"${i===m?' style="fill:var(--sunk)"':""}/>
+     ${barra(cx-bw-1,D.recL[i],"var(--accent)",`${MES[i]}: receita líquida ${brl(D.recL[i])}`)}${barra(cx+1,sai(i),"var(--out)",`${MES[i]}: custos e despesas ${brl(sai(i))}`)}
+     <text x="${cx}" y="${H1-pb+14}" text-anchor="middle" font-size="11" fill="var(--muted)">${MES[i]}</text>
+     <text x="${cx}" y="${H1-pb+28}" text-anchor="middle" font-size="11" font-weight="600" fill="${D.res[i]<0?"var(--bad)":"var(--ink)"}">${brlK(D.res[i])}</text></g>`}).join("");
+  // 2) para onde foi o dinheiro no mês escolhido
+  const cats=[...D.cusK,...D.desK,"imp",...D.finK].map(k=>({k,v:(D.M[k]||D.z())[m]})).filter(o=>o.v>0).sort((a,b)=>b.v-a.v);
+  const maxC=Math.max(1,...cats.map(c=>c.v)),rec=D.recL[m];
+  const g2=cats.map(c=>`<button type="button" class="dre-cat" data-a="dre-det" data-k="${c.k}" data-m="${m}" title="Ver os lançamentos">
+     <span class="dc-n">${esc(nomeLinhaDRE(c.k))}</span>
+     <span class="dc-b"><i style="width:${Math.max(1,Math.round(c.v/maxC*100))}%;${c.k==="des:Outros"?"background:var(--warn)":c.k.startsWith("fin:")?"background:var(--muted)":""}"></i></span>
+     <span class="dc-v num">${brl(c.v)}<span class="s">${rec?pct(c.v/rec)+" da receita":""}</span></span></button>`).join("");
+  return `<div class="dre-charts">
+   <section class="panel chart"><div class="panel-h"><div><h2>Mês a mês</h2><div class="s muted">Clique num mês para ver os indicadores dele. Embaixo de cada mês: resultado operacional.</div></div>
+     <div class="legend s"><span><i style="background:var(--accent)"></i>Receita líquida</span><span><i style="background:var(--out)"></i>Custos e despesas</span></div></div>
+     ${meses.length?`<svg viewBox="0 0 ${W1} ${H1}" role="img" aria-label="Receita líquida e custos e despesas por mês" style="width:100%;height:auto;display:block">${g1}</svg>`:`<div class="empty">Sem dados no ano.</div>`}</section>
+   <section class="panel chart"><div class="panel-h"><div><h2>Para onde foi o dinheiro · ${MES[m]}</h2><div class="s muted">Custos e despesas do mês, do maior para o menor. Clique para ver os lançamentos.${cats.some(c=>c.k==="des:Outros")?" Em amarelo: sem categoria definida.":""}${cats.some(c=>c.k.startsWith("fin:"))?" Em cinza: empréstimos e consórcios (fora do resultado operacional).":""}</div></div></div>
+     <div class="dre-cats">${g2||`<div class="empty">Nenhuma saída neste mês.</div>`}</div></section></div>`;
+}
+function mesRefDRE(D,cols){
+  const com=cols.filter(i=>D.recL[i]||D.cus[i]||D.des[i]||D.imp[i]);
+  if(UI.dmes!=null&&cols.includes(UI.dmes))return UI.dmes;
+  let m=com.length?com[com.length-1]:cols[cols.length-1];
+  const hj=new Date();if(m===hj.getMonth()&&hj.getDate()<=10&&com.includes(m-1))m=m-1; // começo do mês: mostra o mês que acabou de fechar
+  return m;
+}
+function kpisDRE(D,cols,ano){
+  const m=mesRefDRE(D,cols),a=m-1>=0&&cols.includes(m-1)?m-1:null;
+  const P=UI.dm==="previsto"?null:calcDRE(ano,"previsto");
+  const var_=(v,ant,inv)=>{if(a==null||!(D.recL[a]||D.cus[a]||D.des[a]))return "";const d=v-ant;if(!d)return ` · igual a ${MES[a]}`;const bom=inv?d<0:d>0;
+    return ` · <span style="color:${bom?"var(--good)":"var(--bad)"}">${d>0?"▲":"▼"} ${brl(Math.abs(d))}</span> vs ${MES[a]}`};
+  const mg=(n,d)=>d?pct(n/d):"–";
+  const saiOp=i=>D.des[i]+D.imp[i];
+  const k=(lbl,val,det,cls="")=>`<div class="kpi ${cls}"><span class="lbl">${lbl}</span><span class="val">${brl(val)}</span><span class="det">${det}</span></div>`;
+  const chips=cols.filter(i=>D.recL[i]||D.cus[i]||D.des[i]||D.imp[i]).map(i=>`<button class="chip" data-a="dre-mes" data-v="${i}" aria-pressed="${i===m}">${MES[i]}</button>`).join("");
+  return `<div class="toolbar" style="margin-top:4px"><div class="chips"><span class="s muted" style="align-self:center">Indicadores de</span>${chips}</div></div>
+  <div class="kpis">
+   ${k("Receita líquida",D.recL[m],`${MES[m]}/${ano}${var_(D.recL[m],a!=null?D.recL[a]:0)}`)}
+   ${k("Custos dos eventos",D.cus[m],`${mg(D.cus[m],D.recL[m])} da receita${var_(D.cus[m],a!=null?D.cus[a]:0,true)}`)}
+   ${k("Lucro bruto",D.lb[m],`margem bruta ${mg(D.lb[m],D.recL[m])}`,D.lb[m]<0?"bad":"")}
+   ${k("Despesas operacionais",saiOp(m),`com impostos · ${mg(saiOp(m),D.recL[m])} da receita${var_(saiOp(m),a!=null?saiOp(a):0,true)}`)}
+   ${k("Resultado operacional",D.res[m],`margem ${mg(D.res[m],D.recL[m])}${var_(D.res[m],a!=null?D.res[a]:0)}${P?` · com o que está em aberto: ${brl(P.res[m])}`:""}`,D.res[m]<0?"bad":"good")}
+   ${D.finK.length?k("Após empréstimos e consórcios",D.resF[m],`empréstimos, antecipações e consórcios: ${brl(D.fin[m])}`,D.resF[m]<0?"bad":""):""}
+  </div>`;
+}
+function vDRE(){
+  const ano=UI.dy||new Date().getFullYear();const D=calcDRE(ano,UI.dm);
+  const {M,z,recK,cusK,desK,finK,recB,dev,recL,cus,lb,des,imp,res,fin,resF}=D;
   const mesAtual=new Date().getFullYear()===ano?new Date().getMonth():11;
   const ate=UI.dm==="previsto"?11:mesAtual;
   const cols=Array.from({length:ate+1},(_,i)=>i);
   const tot=a=>cols.reduce((s,i)=>s+a[i],0);
   const cel=(v,cls="")=>`<td class="r num ${cls}${v<0?" neg":""}">${v?brl(v).replace("R$ ",""):"–"}</td>`;
-  const linha=(rot,a,{cls="",sinal=1,ind=false}={})=>`<tr class="${cls}"><td class="${ind?"ind":""}">${rot}</td>${cols.map(i=>cel(a[i]*sinal)).join("")}${cel(tot(a)*sinal,"tot")}</tr>`;
+  const linha=(rot,a,{cls="",sinal=1,ind=false,k=""}={})=>`<tr class="${cls}${k?" dre-k":""}"><td class="${ind?"ind":""}">${k?`<button class="lnk dre-lnk" data-a="dre-det" data-k="${k}" data-m="-1" title="Ver os lançamentos do ano">${rot}</button>`:rot}</td>${cols.map(i=>k&&a[i]?cel(a[i]*sinal).replace("<td ",`<td data-a="dre-det" data-k="${k}" data-m="${i}" title="Ver os lançamentos de ${MES[i]}" `):cel(a[i]*sinal)).join("")}${cel(tot(a)*sinal,"tot")}</tr>`;
   const pctL=(rot,num,den)=>`<tr class="pctrow"><td class="ind">${rot}</td>${cols.map(i=>`<td class="r num">${den[i]?pct(num[i]/den[i]):"–"}</td>`).join("")}<td class="r num tot">${tot(den)?pct(tot(num)/tot(den)):"–"}</td></tr>`;
   const anos=[...new Set([...S.receber,...S.pagar].map(x=>Number((x.pagoEm||x.vencimento||"").slice(0,4))).filter(Boolean).concat([new Date().getFullYear()]))].sort((a,b)=>b-a);
   const vazio=!recK.length&&!cusK.length&&!desK.length&&!finK.length&&!M.imp&&!M.dev;
   const body=`<div class="tbl-wrap"><table class="dre"><thead><tr><th></th>${cols.map(i=>`<th class="r">${MES[i]}</th>`).join("")}<th class="r tot">Total</th></tr></thead><tbody>
    <tr class="sec"><td colspan="${cols.length+2}">Receitas</td></tr>
-   ${recK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true})).join("")||linha("Sem receitas",z(),{ind:true})}
+   ${recK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true,k})).join("")||linha("Sem receitas",z(),{ind:true})}
    ${linha("Receita bruta",recB,{cls:"sub"})}
-   ${linha("(−) Devoluções",dev,{ind:true,sinal:-1})}
+   ${linha("(−) Devoluções",dev,{ind:true,sinal:-1,k:M.dev?"dev":""})}
    ${linha("Receita líquida",recL,{cls:"sub"})}
    <tr class="sec"><td colspan="${cols.length+2}">Custos dos eventos</td></tr>
-   ${cusK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true,sinal:-1})).join("")||linha("Sem custos",z(),{ind:true})}
+   ${cusK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true,sinal:-1,k})).join("")||linha("Sem custos",z(),{ind:true})}
    ${linha("Lucro bruto",lb,{cls:"sub"})}
    ${pctL("Margem bruta",lb,recL)}
    <tr class="sec"><td colspan="${cols.length+2}">Despesas operacionais</td></tr>
-   ${desK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true,sinal:-1})).join("")||linha("Sem despesas",z(),{ind:true})}
-   ${linha("(−) Impostos",imp,{ind:true,sinal:-1})}
+   ${desK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true,sinal:-1,k})).join("")||linha("Sem despesas",z(),{ind:true})}
+   ${linha("(−) Impostos",imp,{ind:true,sinal:-1,k:M.imp?"imp":""})}
    ${linha("Resultado operacional",res,{cls:"res"})}
    ${pctL("Margem operacional",res,recL)}
    ${finK.length?`<tr class="sec"><td colspan="${cols.length+2}">Empréstimos, antecipações e consórcios</td></tr>
-   ${finK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true,sinal:-1})).join("")}
+   ${finK.map(k=>linha(esc(k.slice(4)),M[k],{ind:true,sinal:-1,k})).join("")}
    ${linha("Resultado após empréstimos e consórcios",resF,{cls:"sub"})}`:""}
   </tbody></table></div>`;
   return `<div class="head"><div><h1>Resultados</h1><p class="sub">DRE ${ano} · ${UI.dm==="previsto"?"realizado + previsto (em aberto pela data de vencimento)":"realizado (o que de fato entrou e saiu)"}</p></div><div class="actions">${W()?`<button class="btn" data-a="reclass">Revisar categorias${(()=>{const n=itensReclass().filter(i=>i.sug!==i.atual).length;return n?` (${n})`:""})()}</button>`:""}<button class="btn" data-a="dre-csv">Exportar planilha</button></div></div>
   ${tabsRes("dre")}
   <div class="toolbar"><div class="chips"><button class="chip" data-a="dm" data-v="realizado" aria-pressed="${UI.dm!=="previsto"}">Realizado</button><button class="chip" data-a="dm" data-v="previsto" aria-pressed="${UI.dm==="previsto"}">Realizado + previsto</button></div>
    <select class="search" style="width:auto" id="dy" aria-label="Ano">${anos.map(a=>`<option value="${a}" ${a===ano?"selected":""}>${a}</option>`).join("")}</select></div>
-  ${vazio?`<section class="panel"><div class="empty"><strong>Nada lançado em ${ano}</strong>O DRE se monta sozinho com os recebimentos e pagamentos registrados.</div></section>`:`<section class="panel">${body}</section>`}
+  ${vazio?`<section class="panel"><div class="empty"><strong>Nada lançado em ${ano}</strong>O DRE se monta sozinho com os recebimentos e pagamentos registrados.</div></section>`:`${kpisDRE(D,cols,ano)}${graficosDRE(D,cols,mesRefDRE(D,cols),ano)}<section class="panel">${body}</section>`}
   <p class="muted s" style="font-size:12px;margin:10px 2px">Custos dos eventos = despesas ligadas a um evento e as categorias Alimentos, Bebidas e Equipe/freelancers. Transferências entre contas não entram. Lançamentos sem banco também contam aqui. Empréstimos, antecipações e consórcios ficam abaixo do resultado operacional: o que importa da operação é o resultado antes deles (os juros e tarifas contam como despesa).</p>`;
 }
 function itensReclass(){
@@ -2771,7 +2861,7 @@ function formReclass(){
       <td class="r num">${brl(i.v)}</td><td><select class="search" style="width:auto" data-rcs="${k}">${opt(i.opts,i.sug)}</select></td></tr>`).join("")}
     </tbody></table></div><span class="hint" id="rcTot"></span></div>`,
    {submit:"Salvar categorias",onOpen:f=>{
-      dlg.style.maxWidth="min(1000px,96vw)";dlg.style.width="min(1000px,96vw)";
+      largo();
       const tot=()=>{f.querySelector("#rcTot").textContent=`${f.querySelectorAll("[data-rc]:checked").length} marcado(s) para alterar`};
       f.addEventListener("change",e=>{const s=e.target.closest("[data-rcs]");if(s)f.querySelector(`[data-rc="${s.dataset.rcs}"]`).checked=s.value!==L[s.dataset.rcs].atual;tot()});
       f.querySelector("#rcAll").addEventListener("change",e=>{f.querySelectorAll("[data-rc]").forEach(c=>c.checked=e.target.checked);tot()});tot()},
@@ -2779,14 +2869,22 @@ function formReclass(){
       const sel=[...f.querySelectorAll("[data-rc]:checked")].map(c=>({i:L[c.dataset.rc],cat:f.querySelector(`[data-rcs="${c.dataset.rc}"]`).value})).filter(o=>o.cat!==o.i.atual);
       need(sel.length,"Nenhuma categoria mudou.");
       await write(async()=>{for(const {i,cat} of sel)await docRef(i.col,i.x).set({...strip(i.x),categoria:cat,...stamp()})});
-      dlg.style.maxWidth="";dlg.style.width="";toast(`${sel.length} lançamento(s) reclassificado(s)`)}});
+      toast(`${sel.length} lançamento(s) reclassificado(s)`)}});
 }
 async function exportDRE(){
-  const ano=UI.dy||new Date().getFullYear();const M=dadosDRE(ano,UI.dm);
-  const rows=[["Linha",...MES,"Total"]];
-  const nome=k=>k==="dev"?"(-) Devoluções":k==="imp"?"(-) Impostos":(k.startsWith("rec:")?"Receita · ":k.startsWith("cus:")?"Custo evento · ":k.startsWith("fin:")?"Empréstimos e consórcios · ":"Despesa · ")+k.slice(4);
-  for(const k of Object.keys(M).sort()){const s=k.startsWith("rec:")?1:-1;rows.push([nome(k),...M[k].map(v=>brlIn(v*s)),brlIn(M[k].reduce((a,b)=>a+b,0)*s)])}
-  const csv="﻿"+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n");
+  const ano=UI.dy||new Date().getFullYear();const D=calcDRE(ano,UI.dm);const {M}=D;
+  const tot=a=>a.reduce((x,y)=>x+y,0);const v=a=>[...a.map(brlIn),brlIn(tot(a))];const neg=a=>a.map(x=>-x);
+  const p=(n,d)=>[...n.map((x,i)=>d[i]?(Math.round(x/d[i]*1000)/10).toString().replace(".",",")+"%":""),tot(d)?(Math.round(tot(n)/tot(d)*1000)/10).toString().replace(".",",")+"%":""];
+  const rows=[["Linha",...MES,"Total"],["RECEITAS"]];
+  for(const k of D.recK)rows.push(["  "+k.slice(4),...v(M[k])]);
+  rows.push(["Receita bruta",...v(D.recB)],["  (−) Devoluções",...v(neg(D.dev))],["Receita líquida",...v(D.recL)],["CUSTOS DOS EVENTOS"]);
+  for(const k of D.cusK)rows.push(["  "+k.slice(4),...v(neg(M[k]))]);
+  rows.push(["Lucro bruto",...v(D.lb)],["  Margem bruta",...p(D.lb,D.recL)],["DESPESAS OPERACIONAIS"]);
+  for(const k of D.desK)rows.push(["  "+k.slice(4),...v(neg(M[k]))]);
+  rows.push(["  (−) Impostos",...v(neg(D.imp))],["Resultado operacional",...v(D.res)],["  Margem operacional",...p(D.res,D.recL)]);
+  if(D.finK.length){rows.push(["EMPRÉSTIMOS, ANTECIPAÇÕES E CONSÓRCIOS"]);for(const k of D.finK)rows.push(["  "+k.slice(4),...v(neg(M[k]))]);rows.push(["Resultado após empréstimos e consórcios",...v(D.resF)])}
+  rows.push([],[UI.dm==="previsto"?"Realizado + previsto: inclui o que está em aberto, pela data de vencimento.":"Realizado: só o que de fato entrou e saiu (regime de caixa)."]);
+  const csv="\ufeff"+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(";")).join("\r\n");
   if(!dlCap){toast("Exportação indisponível nesta visualização");return}
   try{await dlCap.save({filename:`dre-${ano}-${UI.dm||"realizado"}.csv`,data:new Blob([csv],{type:"text/csv"})})}catch(e){if(e&&e.code!=="declined")toast("Não foi possível exportar")}
 }
@@ -3292,6 +3390,8 @@ document.addEventListener("click",ev=>{
     case "dm":UI.dm=v;render();break;
     case "dre-csv":exportDRE();break;
     case "reclass":formReclass();break;
+    case "dre-det":formDREdet(b.dataset.k,Number(b.dataset.m));break;
+    case "dre-mes":UI.dmes=Number(v);render();break;
     case "cb":UI.cb=v;render();break;
     case "kt":UI.kt=v;UI.kq="";render();break;
     case "dda":formDDA();break;

@@ -293,7 +293,7 @@ A conciliação confere o extrato do banco com o que está lançado e dá baixa 
 | Aba | O que mostra |
 | --- | --- |
 | Por evento | Receita do contrato menos os custos ligados ao evento e a margem |
-| DRE mensal | Entradas e saídas do ano por categoria, mês a mês (Realizado ou Realizado + previsto). Mostra o **Resultado operacional** e, abaixo, **Empréstimos, antecipações e consórcios**. O botão **Revisar categorias** lista o que ficou em “Outros” com a categoria sugerida, para corrigir tudo de uma vez |
+| DRE mensal | Entradas e saídas do ano por categoria, mês a mês (Realizado ou Realizado + previsto). Mostra o **Resultado operacional** e, abaixo, **Empréstimos, antecipações e consórcios**. No topo, os **indicadores do mês** (receita, custos, margens e resultado, com a comparação com o mês anterior) e dois gráficos: **Mês a mês** e **Para onde foi o dinheiro**. Clique numa categoria, num valor da tabela ou numa barra para ver os lançamentos que estão ali. A planilha exportada traz os totais e as margens. O botão **Revisar categorias** lista o que ficou em “Outros” com a categoria sugerida, para corrigir tudo de uma vez |
 | Comissões | Comissão de cada vendedor no mês, com base em contratos assinados ou valores recebidos |
 
 Para o resultado por evento ficar certo, ligue as despesas ao evento no campo **Evento** de cada conta a pagar ou no Equipe em lote.
