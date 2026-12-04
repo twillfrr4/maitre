@@ -1822,15 +1822,43 @@ function formConfig(){
 }
 
 /* exportação */
-async function exportCSV(col){
+function exportCSV(col){
+  const hoje=todayISO(),y=hoje.slice(0,4),mo=hoje.slice(5,7);
+  const fimMes=(a,m)=>{const d=new Date(Number(a),Number(m),0);return `${a}-${m}-${pad(d.getDate())}`};
+  const pm=new Date(Number(y),Number(mo)-2,1),pa=String(pm.getFullYear()),pmm=pad(pm.getMonth()+1);
+  const mais=n=>{const d=new Date(hoje+"T12:00");d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+  const atalhos=[["Este mês",`${y}-${mo}-01`,fimMes(y,mo)],["Mês passado",`${pa}-${pmm}-01`,fimMes(pa,pmm)],["Próximos 7 dias",hoje,mais(7)],["Próximos 30 dias",hoje,mais(30)],["Este ano",`${y}-01-01`,`${y}-12-31`],["Tudo","",""]];
+  const lista=col==="receber"?S.receber:S.pagar;
+  const filtra=fd=>{const de=String(fd.get("de")||""),ate=String(fd.get("ate")||""),ref=fd.get("ref"),sit=fd.get("sit"),cta=fd.get("conta");
+    return lista.filter(x=>{const st=status(x);if(x.spam&&sit!=="todas")return false;
+      if(sit==="aberto"&&(st==="pago"||st==="cancelado"))return false;if(sit==="vencido"&&st!=="vencido")return false;if(sit==="pago"&&st!=="pago")return false;if(sit!=="todas"&&sit!=="cancelado"&&st==="cancelado")return false;
+      if(cta&&x.contaId!==cta)return false;
+      const d=ref==="pagoEm"?(x.pagoEm||""):(x.vencimento||"");if((de||ate)&&!d)return false;if(de&&d<de)return false;if(ate&&d>ate)return false;return true})};
+  openDlg(`Exportar ${col==="receber"?"contas a receber":"contas a pagar"}`,
+   `<div class="fld full"><span class="lbl-like">Período</span><div class="chips" id="exAt">${atalhos.map(([n,a,b],i)=>`<button type="button" class="chip" data-de="${a}" data-ate="${b}" aria-pressed="${i===0}">${n}</button>`).join("")}</div></div>
+    ${F("de","De",`${y}-${mo}-01`,{type:"date"})}${F("ate","Até",fimMes(y,mo),{type:"date"})}
+    ${SEL("ref","Filtrar pela data de",[["vencimento","Vencimento"],["pagoEm",col==="receber"?"Recebimento (pago em)":"Pagamento (pago em)"]],"vencimento")}
+    ${SEL("sit","Situação",[["todas","Todas"],["aberto","Em aberto (inclui vencidas)"],["vencido","Só vencidas"],["pago",col==="receber"?"Recebidas":"Pagas"]],"todas")}
+    ${SEL("conta","Banco",[["","Todos os bancos"],...S.contas.map(c=>[c.id,c.nome])],"",{full:true})}
+    <p class="fld full hint" id="exQt" style="margin:0"></p>`,
+   {submit:"Exportar planilha",onOpen:f=>{
+      const conta=()=>{const L=filtra(new FormData(f));f.querySelector("#exQt").innerHTML=`<span><b>${L.length}</b> lançamento(s) · total <b>${brl(L.reduce((t,x)=>t+(x.valor||0),0))}</b></span>`};
+      f.querySelector("#exAt").addEventListener("click",e=>{const b=e.target.closest("[data-de]");if(!b)return;$n(f,"de").value=b.dataset.de;$n(f,"ate").value=b.dataset.ate;f.querySelectorAll("#exAt .chip").forEach(c=>c.setAttribute("aria-pressed",c===b));conta()});
+      f.addEventListener("input",e=>{if(e.target.name==="de"||e.target.name==="ate")f.querySelectorAll("#exAt .chip").forEach(c=>c.setAttribute("aria-pressed","false"));conta()});
+      f.addEventListener("change",conta);conta()},
+    onSubmit:async fd=>{const L=filtra(fd);need(L.length,"Nenhum lançamento nesse filtro.");
+      const de=String(fd.get("de")||""),ate=String(fd.get("ate")||"");
+      await gerarCSV(col,L,de||ate?`${de||"inicio"}_a_${ate||"hoje"}`:"tudo")}});
+}
+async function gerarCSV(col,L,sufixo){
   const rows=col==="receber"
-   ?[["Vencimento","Boleto","Cliente","CPF/CNPJ","Descrição","Valor","Situação","Pago em","Valor pago","Banco","Forma"],...S.receber.slice().sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||"")).map(x=>{const c=byId(S.clientes,x.clienteId)||{};return [fmtD(x.vencimento),x.numero||"",c.nome||"",c.doc||"",x.descricao||"",brlIn(x.valor),ST_LABEL[status(x)],x.pagoEm?fmtD(x.pagoEm):"",x.valorPago!=null?brlIn(x.valorPago):"",contaNome(x.contaId),x.forma||""]})]
-   :[["Vencimento","Fornecedor","Descrição","Categoria","Prioridade","Valor","Situação","Pago em","Valor pago","Banco","Forma","Chave PIX","Código de barras (linha digitável)","Empresa","Evento"],...S.pagar.slice().sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||"")).map(x=>{const ev=x.contratoId&&byId(S.contratos,x.contratoId);const em=EMPS().find(e=>e.id===empDe(x));
+   ?[["Vencimento","Boleto","Cliente","CPF/CNPJ","Descrição","Valor","Situação","Pago em","Valor pago","Banco","Forma"],...L.slice().sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||"")).map(x=>{const c=byId(S.clientes,x.clienteId)||{};return [fmtD(x.vencimento),x.numero||"",c.nome||"",c.doc||"",x.descricao||"",brlIn(x.valor),ST_LABEL[status(x)],x.pagoEm?fmtD(x.pagoEm):"",x.valorPago!=null?brlIn(x.valorPago):"",contaNome(x.contaId),x.forma||""]})]
+   :[["Vencimento","Fornecedor","Descrição","Categoria","Prioridade","Valor","Situação","Pago em","Valor pago","Banco","Forma","Chave PIX","Código de barras (linha digitável)","Empresa","Evento"],...L.slice().sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||"")).map(x=>{const ev=x.contratoId&&byId(S.contratos,x.contratoId);const em=EMPS().find(e=>e.id===empDe(x));
       return [fmtD(x.vencimento),x.fornecedor,x.descricao||"",x.categoria||"",x.prioridade?x.prioridade+" - "+PRIO[x.prioridade]:"",brlIn(x.valor),ST_LABEL[status(x)],x.pagoEm?fmtD(x.pagoEm):"",x.valorPago!=null?brlIn(x.valorPago):"",contaNome(x.contaId),x.forma||"",
         x.pix?{txt:x.pix}:"",x.linhaDigitavel?{txt:x.linhaDigitavel.replace(/\D/g,"")}:"",em?em.nome:"",ev?ev.evento:""]})];
   const csv="﻿"+rows.map(r=>r.map(v=>v&&typeof v==="object"?`"=""${String(v.txt).replace(/"/g,"")}"""`:`"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n");
   if(!dlCap){toast("Exportação indisponível nesta visualização");return}
-  try{await dlCap.save({filename:`${col==="receber"?"contas-a-receber":"contas-a-pagar"}-${todayISO()}.csv`,data:new Blob([csv],{type:"text/csv"})});}
+  try{await dlCap.save({filename:`${col==="receber"?"contas-a-receber":"contas-a-pagar"}-${sufixo}.csv`,data:new Blob([csv],{type:"text/csv"})});}
   catch(e){if(e&&e.code!=="declined")toast("Não foi possível exportar ("+(e.code||"erro")+")")}
 }
 
