@@ -1856,6 +1856,16 @@ async function gerarCSV(col,L,sufixo){
    :[["Vencimento","Fornecedor","Descrição","Categoria","Prioridade","Valor","Situação","Pago em","Valor pago","Banco","Forma","Chave PIX","Código de barras (linha digitável)","Empresa","Evento"],...L.slice().sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||"")).map(x=>{const ev=x.contratoId&&byId(S.contratos,x.contratoId);const em=EMPS().find(e=>e.id===empDe(x));
       return [fmtD(x.vencimento),x.fornecedor,x.descricao||"",x.categoria||"",x.prioridade?x.prioridade+" - "+PRIO[x.prioridade]:"",brlIn(x.valor),ST_LABEL[status(x)],x.pagoEm?fmtD(x.pagoEm):"",x.valorPago!=null?brlIn(x.valorPago):"",contaNome(x.contaId),x.forma||"",
         x.pix?{txt:x.pix}:"",x.linhaDigitavel?{txt:x.linhaDigitavel.replace(/\D/g,"")}:"",em?em.nome:"",ev?ev.evento:""]})];
+  // quadro de saldos dos bancos no fim da planilha
+  if(S.contas.length){
+    const agora=new Date().toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+    const tot=S.contas.reduce((t,c)=>t+saldoConta(c),0);
+    const aberto=L.filter(x=>{const st=status(x);return st!=="pago"&&st!=="cancelado"}).reduce((t,x)=>t+(x.valor||0),0);
+    rows.push([],["SALDOS DOS BANCOS",`em ${agora}`],["Banco","Saldo atual no sistema","Último saldo informado pelo banco","Data do extrato"]);
+    for(const c of S.contas){const temB=c.saldoBanco!=null&&c.saldoBancoData;rows.push([c.nome,brlIn(saldoConta(c)),temB?brlIn(c.saldoBanco):"",temB?fmtD(c.saldoBancoData):""])}
+    rows.push(["Total nos bancos",brlIn(tot)]);
+    if(aberto)rows.push([],[col==="receber"?"A receber em aberto nesta planilha":"A pagar em aberto nesta planilha",brlIn(aberto)],[col==="receber"?"Saldo nos bancos + a receber":"Saldo nos bancos − a pagar",brlIn(col==="receber"?tot+aberto:tot-aberto)]);
+  }
   const csv="﻿"+rows.map(r=>r.map(v=>v&&typeof v==="object"?`"=""${String(v.txt).replace(/"/g,"")}"""`:`"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n");
   if(!dlCap){toast("Exportação indisponível nesta visualização");return}
   try{await dlCap.save({filename:`${col==="receber"?"contas-a-receber":"contas-a-pagar"}-${sufixo}.csv`,data:new Blob([csv],{type:"text/csv"})});}
